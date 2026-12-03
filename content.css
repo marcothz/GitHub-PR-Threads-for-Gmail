@@ -39,6 +39,51 @@ a.ghpr-chip:hover  { filter: brightness(1.1); }
 .ghpr-chip--bad  { border: 1px solid #cf222e; color: #cf222e; }
 .ghpr-chip--wait { border: 1px solid #9a6700; color: #9a6700; }
 
+/* Chips stay visible while a refresh is in flight. */
+.ghpr-status--stale {
+  opacity: 0.5;
+}
+
+/* Refresh: a small round icon button right after the chips. */
+.ghpr-refresh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-left: -2px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #444746;
+  font: 400 16px/1 "Google Sans", Roboto, Arial, sans-serif;
+  cursor: pointer;
+}
+
+.ghpr-refresh:hover:not(:disabled) {
+  background: rgba(68, 71, 70, 0.08);
+}
+
+.ghpr-refresh:disabled {
+  cursor: default;
+}
+
+.ghpr-refresh--spinning {
+  animation: ghpr-spin 0.8s linear infinite;
+}
+
+@keyframes ghpr-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ghpr-refresh--spinning {
+    animation: none;
+    opacity: 0.5;
+  }
+}
+
 .ghpr-note {
   color: #5f6368;
 }
@@ -78,6 +123,7 @@ a.ghpr-chip:hover  { filter: brightness(1.1); }
 }
 
 .ghpr-btn:focus-visible,
+.ghpr-refresh:focus-visible,
 .ghpr-link:focus-visible,
 a.ghpr-chip:focus-visible,
 #ghpr-dialog button:focus-visible {

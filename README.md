@@ -9,6 +9,8 @@ Chrome extension (Manifest V3) for GitHub pull request notifications in Gmail.
 - **PR status under the subject**: state (Open, Draft, Merged, Closed), review
   decision (Approved, Changes requested, Review required) and CI checks
   (passing, failing, running). The state chip links to the PR on GitHub.
+  The ↻ button next to the chips fetches the status again, skipping the
+  cache; its tooltip shows when the status was last fetched.
 - **Find all for the PR**: runs
   `from:notifications@github.com subject:"[owner/repo]" subject:"PR #N"`.
 - **Delete all for the PR**: runs the same search, selects only the rows
@@ -52,7 +54,7 @@ To run it from source instead, open `chrome://extensions`, turn on
 
 `content.js` asks `background.js` for the status; the background worker calls
 the GitHub GraphQL API with the token and caches successful results for 60
-seconds. The token is kept in `chrome.storage.local` and never reaches Gmail's
+seconds. The ↻ refresh button bypasses that cache. The token is kept in `chrome.storage.local` and never reaches Gmail's
 page.
 
 ## Files

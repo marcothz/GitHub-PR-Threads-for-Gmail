@@ -126,7 +126,10 @@ async function getPrStatus(repo, number, { fresh = false } = {}) {
 
   const result = await fetchPrStatus(repo, number);
   // Cache successes only, so fixing a token takes effect right away.
-  if (result.ok) cache.set(key, { at: Date.now(), result });
+  if (result.ok) {
+    result.status.fetchedAt = Date.now();
+    cache.set(key, { at: result.status.fetchedAt, result });
+  }
   return result;
 }
 

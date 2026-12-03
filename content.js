@@ -334,9 +334,36 @@
     statusEl.replaceChildren(...chips);
   }
 
+  function formatTime(timestamp) {
+    return new Date(timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+
+  // While refreshing, keep the current chips on screen (dimmed) instead of
+  // replacing them with "Loading…", so the bar doesn't jump.
+  function setRefreshing(statusEl, refreshing) {
+    const button = statusEl.parentElement?.querySelector(".ghpr-refresh");
+    statusEl.classList.toggle("ghpr-status--stale", refreshing);
+    statusEl.setAttribute("aria-busy", String(refreshing));
+    if (button) {
+      button.disabled = refreshing;
+      button.classList.toggle("ghpr-refresh--spinning", refreshing);
+    }
+  }
+
+  function updateRefreshTitle(statusEl, result) {
+    const button = statusEl.parentElement?.querySelector(".ghpr-refresh");
+    if (!button) return;
+    const fetchedAt = result?.ok ? result.status.fetchedAt : null;
+    button.title = fetchedAt
+      ? `Refresh PR status (updated at ${formatTime(fetchedAt)})`
+      : "Refresh PR status";
+  }
+
   async function loadStatus(statusEl, pr, { fresh = false } = {}) {
     const key = `${pr.repo}#${pr.number}`;
-    renderLoading(statusEl);
+    const hasChips = statusEl.querySelector(".ghpr-chip") !== null;
+    if (fresh && hasChips) setRefreshing(statusEl, true);
+    else renderLoading(statusEl);
 
     let result;
     try {
@@ -353,6 +380,8 @@
     // The user may have moved to another email while we were waiting.
     if (!statusEl.isConnected || statusEl.dataset.prKey !== key) return;
 
+    setRefreshing(statusEl, false);
+    updateRefreshTitle(statusEl, result);
     if (result?.ok) renderStatus(statusEl, result.status);
     else renderError(statusEl, result?.error, pr);
   }
@@ -410,7 +439,15 @@
       () => deletePrEmails(pr)
     );
 
-    bar.append(statusEl, findButton, deleteButton);
+    const refreshButton = barButton(
+      "\u21bb",
+      "ghpr-refresh",
+      "Refresh PR status",
+      () => loadStatus(statusEl, pr, { fresh: true })
+    );
+    refreshButton.setAttribute("aria-label", "Refresh PR status");
+
+    bar.append(statusEl, refreshButton, findButton, deleteButton);
     subjectEl.insertAdjacentElement("afterend", bar);
     loadStatus(statusEl, pr);
   }
