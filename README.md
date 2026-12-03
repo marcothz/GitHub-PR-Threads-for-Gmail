@@ -11,6 +11,12 @@ Chrome extension (Manifest V3) for GitHub pull request notifications in Gmail.
   (passing, failing, running). The state chip links to the PR on GitHub.
   The ↻ button next to the chips fetches the status again, skipping the
   cache; its tooltip shows when the status was last fetched.
+- **Your review at a glance**: while the PR is open, a chip shows your own
+  part in the review, with the icons GitHub uses in its reviewer list:
+  review requested (from you or a team you're on), re-review requested,
+  approved, changes requested, commented, draft review in progress, or
+  dismissed. Its tooltip notes when new commits arrived after your review.
+  No chip on your own PRs or on PRs nobody asked you to review.
 - **Find all for the PR**: runs
   `from:notifications@github.com subject:"[owner/repo]" subject:"PR #N"`.
 - **Delete all for the PR**: runs the same search, selects only the rows
@@ -88,6 +94,11 @@ creates the GitHub release and skips the store.
 
 A new version can't be submitted while the previous one is still in review.
 If the store step fails for that reason, re-run the job once the review ends.
+
+## Credits
+
+Review icons are from [Octicons](https://github.com/primer/octicons) by
+GitHub, released under the MIT License (notice in `content.js`).
 
 ## License
 

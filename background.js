@@ -17,8 +17,14 @@ const PR_STATUS_QUERY = `
         state
         isDraft
         reviewDecision
+        headRefOid
         commits(last: 1) {
           nodes { commit { statusCheckRollup { state } } }
+        }
+        viewerDidAuthor
+        viewerLatestReview { state commit { oid } }
+        viewerLatestReviewRequest {
+          requestedReviewer { __typename ... on Team { name } }
         }
       }
     }
@@ -105,6 +111,9 @@ async function fetchPrStatus(repo, number) {
   }
 
   const rollup = pr.commits?.nodes?.[0]?.commit?.statusCheckRollup;
+  const myReview = pr.viewerLatestReview;
+  const myRequest = pr.viewerLatestReviewRequest;
+  const requestedReviewer = myRequest?.requestedReviewer;
   return {
     ok: true,
     status: {
@@ -115,6 +124,20 @@ async function fetchPrStatus(repo, number) {
       reviewDecision: pr.reviewDecision,
       // SUCCESS | FAILURE | ERROR | PENDING | EXPECTED | null
       checks: rollup?.state ?? null,
+      // The token owner's own part in the review. GitHub drops a review
+      // request once you submit a review, so a request next to an earlier
+      // review means you were asked to review again.
+      viewer: {
+        isAuthor: Boolean(pr.viewerDidAuthor),
+        // APPROVED | CHANGES_REQUESTED | COMMENTED | DISMISSED | PENDING | null
+        review: myReview?.state ?? null,
+        // Whether your latest review was on the PR's current head commit.
+        reviewIsCurrent: myReview ? myReview.commit?.oid === pr.headRefOid : null,
+        requested: Boolean(myRequest),
+        // Set when the request went to a team you are on, not to you directly.
+        requestedTeam:
+          requestedReviewer?.__typename === "Team" ? requestedReviewer.name ?? "a team" : null,
+      },
     },
   };
 }

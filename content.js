@@ -50,6 +50,50 @@
     EXPECTED: { text: "Checks running", tone: "wait" },
   };
 
+  // Your own part in the review, with the icons GitHub shows next to each
+  // reviewer. Icon paths come from Octicons 19.8.0 (16px):
+  //   Copyright (c) 2023 GitHub Inc. Released under the MIT License:
+  //   https://github.com/primer/octicons/blob/main/LICENSE
+  //   Permission is hereby granted, free of charge, to any person obtaining a
+  //   copy of this software and associated documentation files (the
+  //   "Software"), to deal in the Software without restriction, including
+  //   without limitation the rights to use, copy, modify, merge, publish,
+  //   distribute, sublicense, and/or sell copies of the Software, and to
+  //   permit persons to whom the Software is furnished to do so, subject to
+  //   the following conditions: The above copyright notice and this
+  //   permission notice shall be included in all copies or substantial
+  //   portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT
+  //   WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO
+  //   THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+  //   NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+  //   LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+  //   OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+  //   WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+  const OCTICONS = {
+    dotFill:
+      "M8 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z",
+    check:
+      "M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z",
+    fileDiff:
+      "M1 1.75C1 .784 1.784 0 2.75 0h7.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16H2.75A1.75 1.75 0 0 1 1 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h10.5a.25.25 0 0 0 .25-.25V4.664a.25.25 0 0 0-.073-.177l-2.914-2.914a.25.25 0 0 0-.177-.073ZM8 3.25a.75.75 0 0 1 .75.75v1.5h1.5a.75.75 0 0 1 0 1.5h-1.5v1.5a.75.75 0 0 1-1.5 0V7h-1.5a.75.75 0 0 1 0-1.5h1.5V4A.75.75 0 0 1 8 3.25Zm-3 8a.75.75 0 0 1 .75-.75h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1-.75-.75Z",
+    comment:
+      "M1 2.75C1 1.784 1.784 1 2.75 1h10.5c.966 0 1.75.784 1.75 1.75v7.5A1.75 1.75 0 0 1 13.25 12H9.06l-2.573 2.573A1.458 1.458 0 0 1 4 13.543V12H2.75A1.75 1.75 0 0 1 1 10.25Zm1.75-.25a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h2a.75.75 0 0 1 .75.75v2.19l2.72-2.72a.749.749 0 0 1 .53-.22h4.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25Z",
+    sync:
+      "M1.705 8.005a.75.75 0 0 1 .834.656 5.5 5.5 0 0 0 9.592 2.97l-1.204-1.204a.25.25 0 0 1 .177-.427h3.646a.25.25 0 0 1 .25.25v3.646a.25.25 0 0 1-.427.177l-1.38-1.38A7.002 7.002 0 0 1 1.05 8.84a.75.75 0 0 1 .656-.834ZM8 2.5a5.487 5.487 0 0 0-4.131 1.869l1.204 1.204A.25.25 0 0 1 4.896 6H1.25A.25.25 0 0 1 1 5.75V2.104a.25.25 0 0 1 .427-.177l1.38 1.38A7.002 7.002 0 0 1 14.95 7.16a.75.75 0 0 1-1.49.178A5.5 5.5 0 0 0 8 2.5Z",
+    x:
+      "M3.72 3.72a.75.75 0 0 1 1.06 0L8 6.94l3.22-3.22a.749.749 0 0 1 1.275.326.749.749 0 0 1-.215.734L9.06 8l3.22 3.22a.749.749 0 0 1-.326 1.275.749.749 0 0 1-.734-.215L8 9.06l-3.22 3.22a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042L6.94 8 3.72 4.78a.75.75 0 0 1 0-1.06Z",
+  };
+
+  const MY_REVIEW_LABELS = {
+    PENDING: { text: "Review in progress", icon: "dotFill", tone: "muted", title: "You have a review draft that isn't submitted yet" },
+    REREQUESTED: { text: "Re-review requested", icon: "sync", tone: "wait", title: "You were asked to review this PR again" },
+    REQUESTED: { text: "Your review requested", icon: "dotFill", tone: "wait", title: "You were asked to review this PR" },
+    APPROVED: { text: "You approved", icon: "check", tone: "good", title: "You approved this PR" },
+    CHANGES_REQUESTED: { text: "You requested changes", icon: "fileDiff", tone: "bad", title: "You requested changes on this PR" },
+    COMMENTED: { text: "You commented", icon: "comment", tone: "muted", title: "You reviewed this PR with comments" },
+    DISMISSED: { text: "Your review was dismissed", icon: "x", tone: "muted", title: "Your review on this PR was dismissed" },
+  };
+
   const ERROR_MESSAGES = {
     NO_TOKEN: { text: "Connect GitHub to see the PR status", action: "options" },
     BAD_TOKEN: { text: "GitHub token is invalid. Update it", action: "options" },
@@ -300,6 +344,51 @@
     return el;
   }
 
+  // Picks which of MY_REVIEW_LABELS describes you, or null for no chip:
+  // on your own PR, or when nobody asked you and you never reviewed it.
+  function myReviewKey(viewer) {
+    if (!viewer || viewer.isAuthor) return null;
+    const reviewed = ["APPROVED", "CHANGES_REQUESTED", "COMMENTED"].includes(viewer.review);
+    if (viewer.review === "PENDING") return "PENDING";
+    if (viewer.requested) return reviewed ? "REREQUESTED" : "REQUESTED";
+    return MY_REVIEW_LABELS[viewer.review] ? viewer.review : null;
+  }
+
+  function octicon(name) {
+    // Built node by node: Gmail enforces Trusted Types, so no innerHTML.
+    const svgNs = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNs, "svg");
+    svg.setAttribute("class", "ghpr-icon");
+    svg.setAttribute("width", "16");
+    svg.setAttribute("height", "16");
+    svg.setAttribute("viewBox", "0 0 16 16");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(svgNs, "path");
+    path.setAttribute("d", OCTICONS[name]);
+    svg.append(path);
+    return svg;
+  }
+
+  function myReviewChip(viewer) {
+    const key = myReviewKey(viewer);
+    if (!key) return null;
+    const { text, icon, tone, title } = MY_REVIEW_LABELS[key];
+
+    const notes = [title];
+    if (viewer.requested && viewer.requestedTeam) {
+      notes.push(`Requested from your team ${viewer.requestedTeam}`);
+    }
+    if (viewer.reviewIsCurrent === false && key !== "DISMISSED") {
+      notes.push("New commits since your review");
+    }
+
+    const el = document.createElement("span");
+    el.className = `ghpr-chip ghpr-chip--mine ghpr-chip--mine-${tone}`;
+    el.title = notes.join(". ");
+    el.append(octicon(icon), document.createTextNode(text));
+    return el;
+  }
+
   function renderLoading(statusEl) {
     const note = document.createElement("span");
     note.className = "ghpr-note";
@@ -330,6 +419,8 @@
       if (review) chips.push(chip(review));
       const checks = CHECK_LABELS[status.checks];
       if (checks) chips.push(chip(checks));
+      const mine = myReviewChip(status.viewer);
+      if (mine) chips.push(mine);
     }
     statusEl.replaceChildren(...chips);
   }

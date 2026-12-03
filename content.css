@@ -39,6 +39,27 @@ a.ghpr-chip:hover  { filter: brightness(1.1); }
 .ghpr-chip--bad  { border: 1px solid #cf222e; color: #cf222e; }
 .ghpr-chip--wait { border: 1px solid #9a6700; color: #9a6700; }
 
+/* Your own review: neutral chip, only the icon carries the color, like the
+   reviewer list in GitHub's PR sidebar. Keeps it apart from the PR-wide
+   review chip. */
+.ghpr-chip--mine {
+  gap: 5px;
+  padding-left: 8px;
+  border: 1px solid #d0d7de;
+  background: #f6f8fa;
+  color: #1f2328;
+}
+
+.ghpr-icon {
+  flex: none;
+  fill: currentColor;
+}
+
+.ghpr-chip--mine-good  .ghpr-icon { fill: #1a7f37; }
+.ghpr-chip--mine-bad   .ghpr-icon { fill: #cf222e; }
+.ghpr-chip--mine-wait  .ghpr-icon { fill: #9a6700; }
+.ghpr-chip--mine-muted .ghpr-icon { fill: #59636e; }
+
 /* Chips stay visible while a refresh is in flight. */
 .ghpr-status--stale {
   opacity: 0.5;
