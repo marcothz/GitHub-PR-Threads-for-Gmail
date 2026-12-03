@@ -27,7 +27,10 @@ tabs.
 GitHub sends a separate email for every review, comment, push and CI run on a pull request. This extension groups them for you, right inside Gmail.
 
 PR STATUS UNDER THE SUBJECT
-Open any GitHub notification and see the pull request's state (Open, Draft, Merged, Closed), its review decision (Approved, Changes requested, Review required) and its CI checks (passing, failing, running). The state links straight to the pull request on GitHub.
+Open any GitHub notification and see the pull request's state (Open, Draft, Merged, Closed), its review decision (Approved, Changes requested, Review required) and its CI checks (passing, failing, running). The state links straight to the pull request on GitHub, and the ↻ button fetches the latest status on demand.
+
+YOUR REVIEW AT A GLANCE
+A chip shows where you stand on the pull request, with the same icons as GitHub's reviewer list: your review requested (from you or a team you're on), re-review requested, approved, changes requested or commented. Hover it to see whether new commits arrived since your review. Your own pull requests, and the ones nobody asked you to review, stay uncluttered.
 
 FIND ALL FOR THE PR
 One click, the toolbar icon or Alt+Shift+P lists every notification about the same repository and pull request.
