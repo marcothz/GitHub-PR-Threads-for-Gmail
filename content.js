@@ -99,6 +99,7 @@
     BAD_TOKEN: { text: "GitHub token is invalid. Update it", action: "options" },
     SSO_REQUIRED: { text: "Authorize your token for this organization's SSO", action: "options" },
     NOT_FOUND: { text: "No access to this PR with your token", action: "options" },
+    MISSING_SCOPE: { text: "Your token is missing a permission. Update it", action: "options" },
     NETWORK: { text: "Could not reach GitHub. Retry", action: "retry" },
     UNKNOWN: { text: "Could not load the PR status. Retry", action: "retry" },
   };
@@ -375,9 +376,6 @@
     const { text, icon, tone, title } = MY_REVIEW_LABELS[key];
 
     const notes = [title];
-    if (viewer.requested && viewer.requestedTeam) {
-      notes.push(`Requested from your team ${viewer.requestedTeam}`);
-    }
     if (viewer.reviewIsCurrent === false && key !== "DISMISSED") {
       notes.push("New commits since your review");
     }

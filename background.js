@@ -23,9 +23,7 @@ const PR_STATUS_QUERY = `
         }
         viewerDidAuthor
         viewerLatestReview { state commit { oid } }
-        viewerLatestReviewRequest {
-          requestedReviewer { __typename ... on Team { name } }
-        }
+        viewerLatestReviewRequest { id }
       }
     }
   }
@@ -67,6 +65,7 @@ async function getToken() {
 function classifyGraphqlErrors(errors) {
   const text = errors.map((e) => `${e.type ?? ""} ${e.message ?? ""}`).join(" ");
   if (/SAML|SSO/i.test(text)) return "SSO_REQUIRED";
+  if (/INSUFFICIENT_SCOPES/.test(text)) return "MISSING_SCOPE";
   if (/NOT_FOUND|Could not resolve/i.test(text)) return "NOT_FOUND";
   if (/FORBIDDEN|Resource not accessible/i.test(text)) return "NOT_FOUND";
   return "UNKNOWN";
@@ -113,7 +112,6 @@ async function fetchPrStatus(repo, number) {
   const rollup = pr.commits?.nodes?.[0]?.commit?.statusCheckRollup;
   const myReview = pr.viewerLatestReview;
   const myRequest = pr.viewerLatestReviewRequest;
-  const requestedReviewer = myRequest?.requestedReviewer;
   return {
     ok: true,
     status: {
@@ -133,10 +131,10 @@ async function fetchPrStatus(repo, number) {
         review: myReview?.state ?? null,
         // Whether your latest review was on the PR's current head commit.
         reviewIsCurrent: myReview ? myReview.commit?.oid === pr.headRefOid : null,
+        // Covers requests made to you and to a team you are on. Which team is
+        // left out on purpose: reading a team needs the read:org scope, and
+        // without it GitHub rejects the whole query.
         requested: Boolean(myRequest),
-        // Set when the request went to a team you are on, not to you directly.
-        requestedTeam:
-          requestedReviewer?.__typename === "Team" ? requestedReviewer.name ?? "a team" : null,
       },
     },
   };
