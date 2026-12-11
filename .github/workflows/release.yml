@@ -67,6 +67,16 @@ jobs:
           fi
           echo "release=true" >> "$GITHUB_OUTPUT"
 
+      # The tag may point to an earlier commit than the one pushed (a release
+      # resumed by a later push): package exactly what the tag names.
+      - name: Check out the tagged commit
+        if: steps.version.outputs.release == 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git fetch --depth=1 origin "refs/tags/${TAG}:refs/tags/${TAG}"
+          git checkout -q "$TAG"
+
       - name: Build zips
         if: steps.version.outputs.release == 'true'
         run: ./store/package.sh
@@ -90,6 +100,8 @@ jobs:
       TAG: ${{ needs.build.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.build.outputs.tag }}
 
       - uses: actions/download-artifact@v8
         with:
@@ -120,6 +132,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.build.outputs.tag }}
 
       - uses: actions/download-artifact@v8
         with:
