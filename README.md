@@ -89,16 +89,20 @@ page.
 
 ## Releasing
 
-1. Bump `"version"` in `manifest.json` and commit.
-2. Tag and push:
+Bump `"version"` in `manifest.json` in the pull request, and merge it.
 
-   ```bash
-   git tag v<version> && git push origin main v<version>
-   ```
+On every push to `main`, the [Release workflow](.github/workflows/release.yml)
+reads the manifest version. If `v<version>` isn't tagged yet, it tags the
+commit, builds the zips and creates the GitHub release. It then waits for
+approval in the `chrome-web-store` environment (Actions → the run → Review
+deployments) before it uploads the new version to the Chrome Web Store for
+review. A push that doesn't change the version releases nothing.
 
-The [Release workflow](.github/workflows/release.yml) checks that the tag
-matches the manifest, builds the zips, creates the GitHub release and uploads
-the new version to the Chrome Web Store for review.
+To release by hand instead, push a tag that matches the manifest:
+
+```bash
+git tag v<version> && git push origin v<version>
+```
 
 The store upload needs credentials. Set them up once with
 `./store/setup-webstore-api.sh`, which walks you through Google Cloud and
@@ -106,7 +110,8 @@ saves them as GitHub secrets and variables. Without them, the workflow still
 creates the GitHub release and skips the store.
 
 A new version can't be submitted while the previous one is still in review.
-If the store step fails for that reason, re-run the job once the review ends.
+Approve the store step once the review ends, or, if it already failed for
+that reason, re-run the job.
 
 ## Credits
 
