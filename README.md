@@ -17,6 +17,9 @@ Chrome extension (Manifest V3) for GitHub pull request notifications in Gmail.
   approved, changes requested, commented, draft review in progress, or
   dismissed. Its tooltip notes when new commits arrived after your review.
   No chip on your own PRs or on PRs nobody asked you to review.
+- **Issues too**: issue notifications (`(Issue #N)` in the subject) get the
+  same bar, with the issue's state (Open, Closed, Closed as not planned,
+  Closed as duplicate) and the Find all / Delete all buttons.
 - **Find all for the PR**: runs
   `from:notifications@github.com subject:"[owner/repo]" subject:"PR #N"`.
 - **Delete all for the PR**: runs the same search, selects only the rows
@@ -47,7 +50,7 @@ changes, update them there.
    [Chrome Web Store](https://chromewebstore.google.com/detail/github-pr-threads-for-gma/fclgmbaligcklgjbbepegfjacmhikaan).
 2. Open the extension's **Details → Extension options** and save a GitHub
    personal access token:
-   - Fine-grained: read-only *Pull requests*, *Commit statuses* and *Contents*.
+   - Fine-grained: read-only *Pull requests*, *Issues*, *Commit statuses* and *Contents*.
    - Classic: `repo` scope.
    - Authorize it for your organization's SSO if required.
 3. Reload Gmail.

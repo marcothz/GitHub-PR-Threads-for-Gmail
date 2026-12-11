@@ -1,6 +1,6 @@
 // Background service worker.
 // - Relays toolbar clicks and keyboard shortcuts to the Gmail content script.
-// - Fetches PR status from the GitHub GraphQL API (the token never reaches Gmail's page).
+// - Fetches PR and issue status from the GitHub GraphQL API (the token never reaches Gmail's page).
 
 const GMAIL_ORIGIN = "https://mail.google.com/";
 const GITHUB_GRAPHQL = "https://api.github.com/graphql";
@@ -24,6 +24,18 @@ const PR_STATUS_QUERY = `
         viewerDidAuthor
         viewerLatestReview { state commit { oid } }
         viewerLatestReviewRequest { id }
+      }
+    }
+  }
+`;
+
+const ISSUE_STATUS_QUERY = `
+  query ($owner: String!, $name: String!, $number: Int!) {
+    repository(owner: $owner, name: $name) {
+      issue(number: $number) {
+        url
+        state
+        stateReason
       }
     }
   }
@@ -74,9 +86,10 @@ function classifyGraphqlErrors(errors) {
 /**
  * @returns {Promise<{ok: true, status: object} | {ok: false, error: string}>}
  */
-async function fetchPrStatus(repo, number) {
+async function fetchStatus(kind, repo, number) {
   const token = await getToken();
   if (!token) return { ok: false, error: "NO_TOKEN" };
+  const isIssue = kind === "Issue";
 
   const [owner, name] = repo.split("/");
   let response;
@@ -88,7 +101,7 @@ async function fetchPrStatus(repo, number) {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        query: PR_STATUS_QUERY,
+        query: isIssue ? ISSUE_STATUS_QUERY : PR_STATUS_QUERY,
         variables: { owner, name, number: Number(number) },
       }),
     });
@@ -104,6 +117,7 @@ async function fetchPrStatus(repo, number) {
   if (!response.ok) return { ok: false, error: "UNKNOWN" };
 
   const json = await response.json();
+  if (isIssue) return issueResult(json);
   const pr = json.data?.repository?.pullRequest;
   if (!pr) {
     return { ok: false, error: json.errors ? classifyGraphqlErrors(json.errors) : "NOT_FOUND" };
@@ -140,12 +154,22 @@ async function fetchPrStatus(repo, number) {
   };
 }
 
-async function getPrStatus(repo, number, { fresh = false } = {}) {
-  const key = `${repo}#${number}`;
+function issueResult(json) {
+  const issue = json.data?.repository?.issue;
+  if (!issue) {
+    return { ok: false, error: json.errors ? classifyGraphqlErrors(json.errors) : "NOT_FOUND" };
+  }
+  // OPEN | COMPLETED | NOT_PLANNED | DUPLICATE | CLOSED (no reason given)
+  const state = issue.state === "CLOSED" ? issue.stateReason ?? "CLOSED" : "OPEN";
+  return { ok: true, status: { url: issue.url, state } };
+}
+
+async function getStatus(kind, repo, number, { fresh = false } = {}) {
+  const key = `${kind}:${repo}#${number}`;
   const hit = cache.get(key);
   if (!fresh && hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.result;
 
-  const result = await fetchPrStatus(repo, number);
+  const result = await fetchStatus(kind, repo, number);
   // Cache successes only, so fixing a token takes effect right away.
   if (result.ok) {
     result.status.fetchedAt = Date.now();
@@ -162,7 +186,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === "GET_PR_STATUS") {
-    getPrStatus(message.repo, message.number, { fresh: message.fresh })
+    getStatus(message.kind ?? "PR", message.repo, message.number, { fresh: message.fresh })
       .then(sendResponse)
       .catch(() => sendResponse({ ok: false, error: "UNKNOWN" }));
     return true; // keep the channel open for the async response
