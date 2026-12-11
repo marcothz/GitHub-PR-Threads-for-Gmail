@@ -2,7 +2,7 @@ name: Release
 
 # Releases a new version when "version" in manifest.json changes:
 # 1. on a push to main whose version has no tag yet, tag the commit v<version>
-#    (a push to main with an already tagged version stops here);
+#    (a push to main with an already released version stops here);
 #    or push a tag like v0.3.3 by hand, which must match the manifest;
 # 2. build both zips;
 # 3. create the GitHub release with the release zip attached;
@@ -53,9 +53,14 @@ jobs:
               exit 1
             fi
           elif gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}" >/dev/null 2>&1; then
-            echo "::notice::${tag} already exists, nothing to release. Bump \"version\" in manifest.json to release."
-            echo "release=false" >> "$GITHUB_OUTPUT"
-            exit 0
+            # A tagged version with no release means an earlier run stopped
+            # (or was cancelled) before releasing it: finish the job.
+            if gh release view "$tag" >/dev/null 2>&1; then
+              echo "::notice::${tag} is already released. Bump \"version\" in manifest.json to release."
+              echo "release=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::notice::${tag} is tagged but has no release yet. Releasing it."
           else
             gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/tags/${tag}" -f sha="$GITHUB_SHA" >/dev/null
             echo "::notice::Tagged ${GITHUB_SHA} as ${tag}."
