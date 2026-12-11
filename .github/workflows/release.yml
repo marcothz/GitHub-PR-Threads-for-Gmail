@@ -1,44 +1,73 @@
 name: Release
 
-# Push a tag like v0.3.3 (matching "version" in manifest.json) to:
-# 1. build both zips,
-# 2. create the GitHub release with the release zip attached,
-# 3. upload the store zip to the Chrome Web Store and submit it for review
-#    (only when the CWS_* variables and secrets are set; see store/setup-webstore-api.sh).
+# Releases a new version when "version" in manifest.json changes:
+# 1. on a push to main whose version has no tag yet, tag the commit v<version>
+#    (a push to main with an already tagged version stops here);
+#    or push a tag like v0.3.3 by hand, which must match the manifest;
+# 2. build both zips;
+# 3. create the GitHub release with the release zip attached;
+# 4. after approval in the chrome-web-store environment, upload the store zip
+#    to the Chrome Web Store and submit it for review (only when the CWS_*
+#    variables and secrets are set; see store/setup-webstore-api.sh).
+#
+# The tag is created in this same run because a tag pushed with GITHUB_TOKEN
+# does not start other workflow runs.
 
 on:
   push:
+    branches: [main]
     tags: ["v*"]
 
 permissions:
   contents: read
 
-concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   build:
     runs-on: ubuntu-latest
+    # One tagging step at a time, so two quick pushes can't race on a tag.
+    concurrency:
+      group: release-tag
+      cancel-in-progress: false
+    permissions:
+      contents: write # create the tag
     outputs:
+      release: ${{ steps.version.outputs.release }}
       version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
 
-      - name: Check the tag matches manifest.json
+      - name: Read the version and tag it if new
         id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           version=$(jq -r .version manifest.json)
-          if [[ "v${version}" != "${GITHUB_REF_NAME}" ]]; then
-            echo "::error file=manifest.json::Tag ${GITHUB_REF_NAME} does not match manifest version ${version}. Bump \"version\" in manifest.json, commit, and tag v<version>."
-            exit 1
-          fi
+          tag="v${version}"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            if [[ "$tag" != "$GITHUB_REF_NAME" ]]; then
+              echo "::error file=manifest.json::Tag ${GITHUB_REF_NAME} does not match manifest version ${version}. Bump \"version\" in manifest.json, commit, and tag v<version>."
+              exit 1
+            fi
+          elif gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}" >/dev/null 2>&1; then
+            echo "::notice::${tag} already exists, nothing to release. Bump \"version\" in manifest.json to release."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          else
+            gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/tags/${tag}" -f sha="$GITHUB_SHA" >/dev/null
+            echo "::notice::Tagged ${GITHUB_SHA} as ${tag}."
+          fi
+          echo "release=true" >> "$GITHUB_OUTPUT"
 
       - name: Build zips
+        if: steps.version.outputs.release == 'true'
         run: ./store/package.sh
 
-      - uses: actions/upload-artifact@v7
+      - if: steps.version.outputs.release == 'true'
+        uses: actions/upload-artifact@v7
         with:
           name: zips
           path: dist/*.zip
@@ -46,12 +75,14 @@ jobs:
 
   github-release:
     needs: build
+    if: needs.build.outputs.release == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.build.outputs.version }}
+      TAG: ${{ needs.build.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
 
@@ -63,22 +94,24 @@ jobs:
       - name: Create or update the release
         run: |
           zip="dist/gmail-pr-threads-v${VERSION}.zip"
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "$zip" --clobber
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$zip" --clobber
             exit 0
           fi
           {
             gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
-              -f tag_name="$GITHUB_REF_NAME" --jq .body
+              -f tag_name="$TAG" --jq .body
             echo
             sed "s/VERSION/${VERSION}/g" store/release-notes.md
           } > notes.md
-          gh release create "$GITHUB_REF_NAME" "$zip" \
-            --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
+          gh release create "$TAG" "$zip" \
+            --title "$TAG" --notes-file notes.md --verify-tag
 
   chrome-web-store:
     needs: [build, github-release]
-    if: ${{ vars.CWS_EXTENSION_ID != '' && vars.CWS_PUBLISHER_ID != '' }}
+    if: ${{ needs.build.outputs.release == 'true' && vars.CWS_EXTENSION_ID != '' && vars.CWS_PUBLISHER_ID != '' }}
+    # Waits for a reviewer's approval in Settings → Environments.
+    environment: chrome-web-store
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
