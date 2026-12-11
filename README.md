@@ -27,6 +27,14 @@ Chrome extension (Manifest V3) for GitHub pull request notifications in Gmail.
   clicks Gmail's own Delete button. Emails go to Trash (Gmail offers Undo
   and keeps them for 30 days). Only the current page of results is
   affected; run it again if there are more.
+- **Trash closed GitHub threads**: a button at the end of the toolbar above
+  any mail list (Inbox, a label, a search). It reads the GitHub notifications on the
+  current page, asks GitHub for the state of all their PRs and issues in one
+  request, and moves to Trash the ones that are merged or closed (issues
+  closed for any reason count), after you confirm. Open PRs and issues,
+  anything your token can't read and every other email stay. Only the current
+  page is affected; to go through a label faster, search for
+  `label:<name> from:notifications@github.com` and run it there.
 
 ## Triggers
 
@@ -34,9 +42,11 @@ Chrome extension (Manifest V3) for GitHub pull request notifications in Gmail.
 | --- | --- | --- | --- |
 | Find all | Find all for PR #N | `Alt+Shift+P` | yes |
 | Delete all | Delete all for PR #N | `Alt+Shift+D` | no |
+| Trash closed threads | Trash closed GitHub threads (list toolbar) | `Alt+Shift+C` | no |
 
-Shortcuts work on an open PR email and on the extension's search results
-page. Change them at `chrome://extensions/shortcuts`.
+Find all and Delete all work on an open PR email and on the extension's
+search results page; Trash closed GitHub threads works on any mail list.
+Change them at `chrome://extensions/shortcuts`.
 
 ## Gmail markup
 
