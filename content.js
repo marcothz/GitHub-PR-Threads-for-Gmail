@@ -1,6 +1,6 @@
 // Runs inside Gmail. Reads the open email's subject, extracts the GitHub
-// repository and PR number, shows the PR status, and lets you search for or
-// trash every email about the same PR.
+// repository and PR or issue number, shows its status, and lets you search
+// for or trash every email about the same PR or issue.
 
 (() => {
   "use strict";
@@ -11,12 +11,13 @@
 
   // Matches GitHub notification subjects such as:
   //   "Re: [GetAmbush/utility-belt] feat(...): Some title (UTI-131) (PR #473)"
-  const SUBJECT_RE = /\[([\w.-]+\/[\w.-]+)\].*\(PR #(\d+)\)/;
+  //   "Re: [GetAmbush/meriton-ridealong] WEB-06 · Create a visit (Issue #84)"
+  const SUBJECT_RE = /\[([\w.-]+\/[\w.-]+)\].*\((PR|Issue) #(\d+)\)/;
 
   // Matches the search this extension runs, so shortcuts also work on the
   // search results page (where no email is open).
   const SEARCH_HASH_RE =
-    /^#search\/from:notifications@github\.com subject:"\[([\w.-]+\/[\w.-]+)\]" subject:"PR #(\d+)"/;
+    /^#search\/from:notifications@github\.com subject:"\[([\w.-]+\/[\w.-]+)\]" subject:"(PR|Issue) #(\d+)"/;
 
   // Gmail's own markup. These are not public APIs: if Gmail changes them,
   // this is the place to update.
@@ -34,6 +35,10 @@
     DRAFT: { text: "Draft", tone: "draft" },
     MERGED: { text: "Merged", tone: "merged" },
     CLOSED: { text: "Closed", tone: "closed" },
+    // Issues, coloured as GitHub does: done is purple, not planned is grey.
+    COMPLETED: { text: "Closed", tone: "merged" },
+    NOT_PLANNED: { text: "Closed as not planned", tone: "draft" },
+    DUPLICATE: { text: "Closed as duplicate", tone: "draft" },
   };
 
   const REVIEW_LABELS = {
@@ -98,10 +103,10 @@
     NO_TOKEN: { text: "Connect GitHub to see the PR status", action: "options" },
     BAD_TOKEN: { text: "GitHub token is invalid. Update it", action: "options" },
     SSO_REQUIRED: { text: "Authorize your token for this organization's SSO", action: "options" },
-    NOT_FOUND: { text: "No access to this PR with your token", action: "options" },
+    NOT_FOUND: { text: "No access to this {kind} with your token", action: "options" },
     MISSING_SCOPE: { text: "Your token is missing a permission. Update it", action: "options" },
     NETWORK: { text: "Could not reach GitHub. Retry", action: "retry" },
-    UNKNOWN: { text: "Could not load the PR status. Retry", action: "retry" },
+    UNKNOWN: { text: "Could not load the {kind} status. Retry", action: "retry" },
   };
 
   // ---- Helpers ------------------------------------------------------------
@@ -124,30 +129,35 @@
 
   // ---- Parsing & search ---------------------------------------------------
 
-  /** @returns {{repo: string, number: string} | null} */
+  // kind is "PR" or "Issue", as GitHub writes it in the subject.
+  /** @returns {{repo: string, kind: string, number: string, label: string} | null} */
+  function toThread(match) {
+    if (!match) return null;
+    const [, repo, kind, number] = match;
+    return { repo, kind, number, label: `${kind} #${number}` };
+  }
+
   function parseSubject(subject) {
-    const match = subject?.match(SUBJECT_RE);
-    return match ? { repo: match[1], number: match[2] } : null;
+    return toThread(subject?.match(SUBJECT_RE));
   }
 
   function parseSearchHash() {
     const decoded = decodeURIComponent(window.location.hash.replace(/\+/g, " "));
-    const match = decoded.match(SEARCH_HASH_RE);
-    return match ? { repo: match[1], number: match[2] } : null;
+    return toThread(decoded.match(SEARCH_HASH_RE));
   }
 
-  // The PR of the open email, or of this extension's search results page.
+  // The PR or issue of the open email, or of this extension's search results page.
   function getCurrentPr() {
     const subjectEl = firstVisible(GMAIL.subject);
     if (subjectEl) return parseSubject(subjectEl.textContent);
     return parseSearchHash();
   }
 
-  function buildQuery({ repo, number }) {
+  function buildQuery({ repo, label }) {
     return [
       "from:notifications@github.com",
       `subject:"[${repo}]"`,
-      `subject:"PR #${number}"`,
+      `subject:"${label}"`,
     ].join(" ");
   }
 
@@ -168,7 +178,7 @@
   function findPrEmails() {
     const pr = getCurrentPr();
     if (!pr) {
-      showToast("Open a GitHub PR notification first.");
+      showToast("Open a GitHub PR or issue notification first.");
       return;
     }
     runSearch(buildQuery(pr));
@@ -200,10 +210,10 @@
   }
 
   // Double check on top of the search: only rows whose subject names this
-  // repository and PR are ever selected.
+  // repository and PR or issue are ever selected.
   function rowMatchesPr(row, pr) {
     const text = row.innerText;
-    return text.includes(`[${pr.repo}]`) && text.includes(`PR #${pr.number}`);
+    return text.includes(`[${pr.repo}]`) && text.includes(`(${pr.label})`);
   }
 
   function setChecked(row, checked) {
@@ -233,7 +243,7 @@
 
       const body = document.createElement("p");
       body.textContent =
-        `All emails about ${pr.repo} PR #${pr.number} on this page. ` +
+        `All emails about ${pr.repo} ${pr.label} on this page. ` +
         "You can undo right after, and Gmail keeps them in Trash for 30 days.";
 
       const children = [title, body];
@@ -283,12 +293,12 @@
   async function deletePrEmails(pr = getCurrentPr()) {
     if (deleting) return;
     if (!pr) {
-      showToast("Open a GitHub PR notification first.");
+      showToast("Open a GitHub PR or issue notification first.");
       return;
     }
     deleting = true;
     try {
-      showToast(`Finding emails for PR #${pr.number}…`);
+      showToast(`Finding emails for ${pr.label}…`);
       runSearch(buildQuery(pr));
       const rows = await waitForResults();
       document.getElementById(TOAST_ID)?.remove();
@@ -296,7 +306,7 @@
       const matching = rows.filter((row) => rowMatchesPr(row, pr));
       const others = rows.filter((row) => !rowMatchesPr(row, pr));
       if (matching.length === 0) {
-        showToast(`No emails found for PR #${pr.number}.`);
+        showToast(`No emails found for ${pr.label}.`);
         return;
       }
 
@@ -332,7 +342,7 @@
 
   // ---- Status rendering ---------------------------------------------------
 
-  function chip({ text, tone }, href) {
+  function chip({ text, tone }, href, kind = "PR") {
     const el = document.createElement(href ? "a" : "span");
     el.className = `ghpr-chip ghpr-chip--${tone}`;
     el.textContent = text;
@@ -340,7 +350,7 @@
       el.href = href;
       el.target = "_blank";
       el.rel = "noopener noreferrer";
-      el.title = "Open this PR on GitHub";
+      el.title = `Open this ${kind === "Issue" ? "issue" : "PR"} on GitHub`;
     }
     return el;
   }
@@ -387,15 +397,17 @@
     return el;
   }
 
-  function renderLoading(statusEl) {
+  function renderLoading(statusEl, pr) {
     const note = document.createElement("span");
     note.className = "ghpr-note";
-    note.textContent = "Loading PR status…";
+    note.textContent = `Loading ${pr.kind === "Issue" ? "issue" : "PR"} status…`;
     statusEl.replaceChildren(note);
   }
 
   function renderError(statusEl, errorCode, pr) {
-    const { text, action } = ERROR_MESSAGES[errorCode] ?? ERROR_MESSAGES.UNKNOWN;
+    const message = ERROR_MESSAGES[errorCode] ?? ERROR_MESSAGES.UNKNOWN;
+    const text = message.text.replace("{kind}", pr.kind === "Issue" ? "issue" : "PR");
+    const { action } = message;
     const link = document.createElement("button");
     link.type = "button";
     link.className = "ghpr-link";
@@ -408,8 +420,12 @@
     statusEl.replaceChildren(link);
   }
 
-  function renderStatus(statusEl, status) {
-    const chips = [chip(STATE_LABELS[status.state] ?? STATE_LABELS.OPEN, status.url)];
+  function renderStatus(statusEl, status, pr) {
+    const chips = [chip(STATE_LABELS[status.state] ?? STATE_LABELS.OPEN, status.url, pr.kind)];
+    if (pr.kind === "Issue") {
+      statusEl.replaceChildren(...chips);
+      return;
+    }
 
     // Review and checks only matter while the PR is still open.
     if (status.state === "OPEN" || status.state === "DRAFT") {
@@ -439,25 +455,27 @@
     }
   }
 
-  function updateRefreshTitle(statusEl, result) {
+  function updateRefreshTitle(statusEl, result, pr) {
     const button = statusEl.parentElement?.querySelector(".ghpr-refresh");
     if (!button) return;
     const fetchedAt = result?.ok ? result.status.fetchedAt : null;
+    const what = pr.kind === "Issue" ? "issue" : "PR";
     button.title = fetchedAt
-      ? `Refresh PR status (updated at ${formatTime(fetchedAt)})`
-      : "Refresh PR status";
+      ? `Refresh ${what} status (updated at ${formatTime(fetchedAt)})`
+      : `Refresh ${what} status`;
   }
 
   async function loadStatus(statusEl, pr, { fresh = false } = {}) {
     const key = `${pr.repo}#${pr.number}`;
     const hasChips = statusEl.querySelector(".ghpr-chip") !== null;
     if (fresh && hasChips) setRefreshing(statusEl, true);
-    else renderLoading(statusEl);
+    else renderLoading(statusEl, pr);
 
     let result;
     try {
       result = await chrome.runtime.sendMessage({
         type: "GET_PR_STATUS",
+        kind: pr.kind,
         repo: pr.repo,
         number: pr.number,
         fresh,
@@ -470,8 +488,8 @@
     if (!statusEl.isConnected || statusEl.dataset.prKey !== key) return;
 
     setRefreshing(statusEl, false);
-    updateRefreshTitle(statusEl, result);
-    if (result?.ok) renderStatus(statusEl, result.status);
+    updateRefreshTitle(statusEl, result, pr);
+    if (result?.ok) renderStatus(statusEl, result.status, pr);
     else renderError(statusEl, result?.error, pr);
   }
 
@@ -490,7 +508,7 @@
     return button;
   }
 
-  // Adds a bar under the subject: PR status chips + actions.
+  // Adds a bar under the subject: PR or issue status chips + actions.
   function injectBar() {
     const subjectEl = firstVisible(GMAIL.subject);
     if (!subjectEl) return;
@@ -516,25 +534,26 @@
     statusEl.dataset.prKey = key;
 
     const findButton = barButton(
-      `Find all for PR #${pr.number}`,
+      `Find all for ${pr.label}`,
       "ghpr-btn",
-      `Search Gmail for every notification about ${pr.repo} PR #${pr.number} (Alt+Shift+P)`,
+      `Search Gmail for every notification about ${pr.repo} ${pr.label} (Alt+Shift+P)`,
       () => runSearch(buildQuery(pr))
     );
     const deleteButton = barButton(
-      `Delete all for PR #${pr.number}`,
+      `Delete all for ${pr.label}`,
       "ghpr-btn ghpr-btn--danger",
-      `Move every notification about ${pr.repo} PR #${pr.number} to Trash (Alt+Shift+D)`,
+      `Move every notification about ${pr.repo} ${pr.label} to Trash (Alt+Shift+D)`,
       () => deletePrEmails(pr)
     );
 
+    const refreshLabel = `Refresh ${pr.kind === "Issue" ? "issue" : "PR"} status`;
     const refreshButton = barButton(
       "\u21bb",
       "ghpr-refresh",
-      "Refresh PR status",
+      refreshLabel,
       () => loadStatus(statusEl, pr, { fresh: true })
     );
-    refreshButton.setAttribute("aria-label", "Refresh PR status");
+    refreshButton.setAttribute("aria-label", refreshLabel);
 
     bar.append(statusEl, refreshButton, findButton, deleteButton);
     subjectEl.insertAdjacentElement("afterend", bar);
