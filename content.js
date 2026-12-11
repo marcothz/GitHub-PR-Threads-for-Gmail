@@ -27,8 +27,15 @@
     listRow: "tr.zA",
     rowCheckbox: '[role="checkbox"]',
     toolbar: '[gh="tm"]',
+    // The toolbar's row of actions (select, refresh, more… pager). On search
+    // results the toolbar also holds the filter chips above this row.
+    toolbarActions: ".aqK",
     deleteButton: '[act="10"]',
+    rowSubject: ".bog",
+    rowSender: "[email]",
   };
+
+  const GITHUB_SENDER = "notifications@github.com";
 
   const STATE_LABELS = {
     OPEN: { text: "Open", tone: "open" },
@@ -224,7 +231,8 @@
     return true;
   }
 
-  function confirmDelete({ pr, count, skipped }) {
+  // A Gmail-like confirmation dialog. Resolves true when confirmed.
+  function confirmDialog({ title: titleText, paragraphs, confirmText }) {
     return new Promise((resolve) => {
       document.getElementById(DIALOG_ID)?.remove();
 
@@ -239,18 +247,13 @@
 
       const title = document.createElement("h2");
       title.id = "ghpr-dialog-title";
-      title.textContent = `Move ${plural(count, "conversation")} to Trash?`;
+      title.textContent = titleText;
 
-      const body = document.createElement("p");
-      body.textContent =
-        `All emails about ${pr.repo} ${pr.label} on this page. ` +
-        "You can undo right after, and Gmail keeps them in Trash for 30 days.";
-
-      const children = [title, body];
-      if (skipped > 0) {
-        const note = document.createElement("p");
-        note.textContent = `${plural(skipped, "other result")} on this page will be left alone.`;
-        children.push(note);
+      const children = [title];
+      for (const text of paragraphs) {
+        const p = document.createElement("p");
+        p.textContent = text;
+        children.push(p);
       }
 
       const actions = document.createElement("div");
@@ -262,7 +265,7 @@
       const confirm = document.createElement("button");
       confirm.type = "button";
       confirm.className = "ghpr-dialog-confirm";
-      confirm.textContent = "Move to Trash";
+      confirm.textContent = confirmText;
       actions.append(cancel, confirm);
       children.push(actions);
 
@@ -288,15 +291,52 @@
     });
   }
 
-  let deleting = false;
+  function confirmDelete({ pr, count, skipped }) {
+    const paragraphs = [
+      `All emails about ${pr.repo} ${pr.label} on this page. ` +
+        "You can undo right after, and Gmail keeps them in Trash for 30 days.",
+    ];
+    if (skipped > 0) {
+      paragraphs.push(`${plural(skipped, "other result")} on this page will be left alone.`);
+    }
+    return confirmDialog({
+      title: `Move ${plural(count, "conversation")} to Trash?`,
+      paragraphs,
+      confirmText: "Move to Trash",
+    });
+  }
+
+  // Selects exactly the given rows and clicks Gmail's own Delete button, which
+  // moves them to Trash and shows Gmail's "moved to Trash" message with Undo.
+  async function trashRows(selected, others) {
+    others.forEach((row) => setChecked(row, false));
+    for (const row of selected) {
+      if (!setChecked(row, true)) {
+        showToast("Could not select the emails. Gmail's layout may have changed.");
+        return;
+      }
+      await sleep(30);
+    }
+    await sleep(250);
+
+    const toolbar = firstVisible(GMAIL.toolbar);
+    const deleteButton = toolbar && firstVisible(GMAIL.deleteButton, toolbar);
+    if (!deleteButton) {
+      showToast("Could not find Gmail's Delete button. Delete the selected emails yourself.");
+      return;
+    }
+    simulateClick(deleteButton);
+  }
+
+  let busy = false;
 
   async function deletePrEmails(pr = getCurrentPr()) {
-    if (deleting) return;
+    if (busy) return;
     if (!pr) {
       showToast("Open a GitHub PR or issue notification first.");
       return;
     }
-    deleting = true;
+    busy = true;
     try {
       showToast(`Finding emails for ${pr.label}…`);
       runSearch(buildQuery(pr));
@@ -317,27 +357,167 @@
       });
       if (!confirmed) return;
 
-      others.forEach((row) => setChecked(row, false));
-      for (const row of matching) {
-        if (!setChecked(row, true)) {
-          showToast("Could not select the emails. Gmail's layout may have changed.");
-          return;
-        }
-        await sleep(30);
-      }
-      await sleep(250);
+      await trashRows(matching, others);
+    } finally {
+      busy = false;
+    }
+  }
 
-      const toolbar = firstVisible(GMAIL.toolbar);
-      const deleteButton = toolbar && firstVisible(GMAIL.deleteButton, toolbar);
-      if (!deleteButton) {
-        showToast("Could not find Gmail's Delete button. Delete the selected emails yourself.");
+  // ---- Trash closed GitHub threads ----------------------------------------
+
+  const CLEAN_UP_CLASS = "ghpr-cleanup";
+
+  // How each terminal state is counted in the confirmation dialog.
+  const TERMINAL_NOUNS = {
+    "PR:MERGED": "merged PR",
+    "PR:CLOSED": "closed PR",
+    "Issue:COMPLETED": "closed issue",
+    "Issue:CLOSED": "closed issue",
+    "Issue:NOT_PLANNED": "issue closed as not planned",
+    "Issue:DUPLICATE": "issue closed as duplicate",
+  };
+
+  const CLEAN_UP_ERRORS = {
+    NO_TOKEN: "Connect GitHub in the extension options first.",
+    BAD_TOKEN: "Your GitHub token is invalid. Update it in the extension options.",
+    NETWORK: "Could not reach GitHub. Try again.",
+    UNKNOWN: "Could not check the status on GitHub. Try again.",
+  };
+
+  // Same key as threadKey in background.js: keep the two in sync.
+  const threadKey = ({ kind, repo, number }) => `${kind}:${repo}#${number}`;
+  const countThreads = (count) => (count === 1 ? "1 PR or issue" : `${count} PRs and issues`);
+
+  // The GitHub PR or issue a list row is about, or null. Only rows sent by
+  // GitHub's notifications address count, and only their subject is read.
+  function parseRow(row) {
+    const fromGithub = [...row.querySelectorAll(GMAIL.rowSender)].some(
+      (el) => el.getAttribute("email") === GITHUB_SENDER
+    );
+    if (!fromGithub) return null;
+    return parseSubject(row.querySelector(GMAIL.rowSubject)?.textContent);
+  }
+
+  // A mailbox list is on screen (Inbox, a label, a search…) and no email is open.
+  function isListView() {
+    return !firstVisible(GMAIL.subject) && visibleRows().length > 0;
+  }
+
+  function cleanUpSummary(threads, states) {
+    const counts = new Map();
+    for (const thread of threads) {
+      const noun = TERMINAL_NOUNS[`${thread.kind}:${states[threadKey(thread)].state}`] ?? "closed item";
+      counts.set(noun, (counts.get(noun) ?? 0) + 1);
+    }
+    return [...counts].map(([noun, count]) => plural(count, noun)).join(", ");
+  }
+
+  async function cleanUpClosed() {
+    if (busy) return;
+    if (!isListView()) {
+      showToast("Open your Inbox, a label or a search to trash closed GitHub threads.");
+      return;
+    }
+    busy = true;
+    try {
+      const view = window.location.hash;
+      const rows = visibleRows();
+      const parsed = rows.map((row) => ({ row, thread: parseRow(row) }));
+      const github = parsed.filter((entry) => entry.thread);
+      if (github.length === 0) {
+        showToast("No GitHub PR or issue notifications on this page.");
         return;
       }
-      // Gmail shows its own "moved to Trash" message with Undo.
-      simulateClick(deleteButton);
+
+      const threads = [...new Map(github.map(({ thread }) => [threadKey(thread), thread])).values()];
+      showToast(`Checking ${countThreads(threads.length)} on GitHub…`);
+
+      let result;
+      try {
+        result = await chrome.runtime.sendMessage({
+          type: "GET_STATES",
+          items: threads.map(({ kind, repo, number }) => ({ kind, repo, number })),
+        });
+      } catch {
+        result = { ok: false, error: "UNKNOWN" };
+      }
+      document.getElementById(TOAST_ID)?.remove();
+
+      if (!result?.ok) {
+        showToast(CLEAN_UP_ERRORS[result?.error] ?? CLEAN_UP_ERRORS.UNKNOWN);
+        return;
+      }
+
+      const { states } = result;
+      const isClosed = (thread) => states[threadKey(thread)]?.terminal === true;
+      const closedThreads = threads.filter(isClosed);
+      const unknown = threads.filter((thread) => !states[threadKey(thread)]).length;
+      if (closedThreads.length === 0) {
+        showToast(
+          unknown > 0
+            ? `No closed GitHub threads on this page. ${countThreads(unknown)} couldn't be checked.`
+            : "No closed GitHub threads on this page: every PR and issue is still open."
+        );
+        return;
+      }
+
+      const selectedEntries = github.filter(({ thread }) => isClosed(thread));
+      const selected = selectedEntries.map(({ row }) => row);
+      const others = rows.filter((row) => !selected.includes(row));
+
+      const paragraphs = [
+        `Notifications on this page about ${cleanUpSummary(closedThreads, states)}. ` +
+          "You can undo right after, and Gmail keeps them in Trash for 30 days.",
+      ];
+      if (others.length > 0) {
+        const unreadable = unknown > 0 ? `, including ${countThreads(unknown)} your token can't read` : "";
+        paragraphs.push(`${plural(others.length, "other conversation")} on this page will be left alone${unreadable}.`);
+      }
+
+      const confirmed = await confirmDialog({
+        title: `Move ${plural(selected.length, "conversation")} to Trash?`,
+        paragraphs,
+        confirmText: "Move to Trash",
+      });
+      if (!confirmed) return;
+
+      // Gmail may have refreshed or changed the list while we waited.
+      // A row node still on screen must also still show the same thread, in
+      // case Gmail reused it for another conversation.
+      const unchanged = selectedEntries.every(({ row, thread }) => {
+        const current = row.isConnected && isVisible(row) ? parseRow(row) : null;
+        return current !== null && threadKey(current) === threadKey(thread);
+      });
+      if (window.location.hash !== view || !unchanged) {
+        showToast("The list changed in the meantime. Run Trash closed GitHub threads again.");
+        return;
+      }
+      await trashRows(selected, others);
     } finally {
-      deleting = false;
+      busy = false;
     }
+  }
+
+  // Adds a "Trash closed GitHub threads" button at the end of the toolbar's
+  // action row, after the pager.
+  function injectCleanUpButton() {
+    const toolbar = firstVisible(GMAIL.toolbar);
+    const actions = toolbar && firstVisible(GMAIL.toolbarActions, toolbar);
+    const existing = document.querySelector(`.${CLEAN_UP_CLASS}`);
+    if (!actions || !isListView()) {
+      if (existing && !isVisible(existing)) existing.remove();
+      return;
+    }
+    if (existing && actions.contains(existing)) return;
+    existing?.remove();
+
+    const button = barButton(
+      "Trash closed GitHub threads",
+      `ghpr-btn ghpr-btn--danger ${CLEAN_UP_CLASS}`,
+      "Move notifications about merged or closed PRs and issues on this page to Trash (Alt+Shift+C)",
+      cleanUpClosed
+    );
+    actions.appendChild(button);
   }
 
   // ---- Status rendering ---------------------------------------------------
@@ -567,13 +747,16 @@
     pending = setTimeout(() => {
       pending = null;
       injectBar();
+      injectCleanUpButton();
     }, 250);
   });
   observer.observe(document.body, { childList: true, subtree: true });
   injectBar();
+  injectCleanUpButton();
 
   chrome.runtime.onMessage.addListener((message) => {
     if (message?.type === "FIND_PR_EMAILS") findPrEmails();
     if (message?.type === "DELETE_PR_EMAILS") deletePrEmails();
+    if (message?.type === "CLEAN_UP_CLOSED") cleanUpClosed();
   });
 })();

@@ -38,6 +38,9 @@ One click, the toolbar icon or Alt+Shift+P lists every notification about the sa
 DELETE ALL FOR THE PR
 Done with a pull request? Alt+Shift+D finds its notifications, selects only the ones that match the repository and PR number, asks you to confirm and moves them to Gmail's Trash. Gmail keeps them for 30 days, so nothing is lost by mistake.
 
+TRASH CLOSED GITHUB THREADS
+Notifications pile up while a pull request gets merged or an issue closed. On your Inbox, any label or a search, the Trash closed GitHub threads button (or Alt+Shift+C) checks every GitHub notification on the page against GitHub and, after you confirm, moves the ones about merged or closed PRs and issues to Trash. Open ones stay.
+
 PRIVATE BY DESIGN
 • Your GitHub token stays on your device and is only ever sent to GitHub.
 • Only the repository and PR number are sent to GitHub, to fetch the status.
@@ -92,13 +95,13 @@ Stores the user's GitHub personal access token locally (chrome.storage.local) so
 Host permission `https://mail.google.com/*`
 
 ```text
-The content script reads the subject of the open GitHub notification to get the repository and pull request number, adds the status and the Find all / Delete all buttons under the subject, and, after the user confirms, selects the matching search results and clicks Gmail's own Delete button.
+The content script reads the subject of the open GitHub notification to get the repository and pull request number, adds the status and the Find all / Delete all buttons under the subject, and, after the user confirms, selects the matching search results and clicks Gmail's own Delete button. Trash closed GitHub threads reads the sender and subject of the rows on the current list page to find GitHub notifications, and after the user confirms trashes those about merged or closed pull requests and issues the same way.
 ```
 
 Host permission `https://api.github.com/*`
 
 ```text
-Fetches the pull request's state, review decision and CI status from the GitHub GraphQL API using the user's own token, and checks that a newly saved token is valid.
+Fetches the pull request's or issue's state (for Trash closed GitHub threads, of every PR and issue on the current list page, one request per 50 of them), review decision and CI status from the GitHub GraphQL API using the user's own token, and checks that a newly saved token is valid.
 ```
 
 **Remote code**

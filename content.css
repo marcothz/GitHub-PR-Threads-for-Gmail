@@ -229,3 +229,14 @@ a.ghpr-chip:focus-visible,
   font: 400 14px/20px Roboto, Arial, sans-serif;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
 }
+
+/* Trash closed GitHub threads: sits at the end of Gmail's list toolbar, after the pager.
+   The toolbar paints its background with an absolutely positioned ::before
+   that would otherwise sit on top of the button and swallow its clicks. */
+.ghpr-cleanup {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  align-self: center;
+  margin: 0 8px;
+}

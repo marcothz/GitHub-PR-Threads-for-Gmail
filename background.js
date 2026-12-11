@@ -41,6 +41,15 @@ const ISSUE_STATUS_QUERY = `
   }
 `;
 
+// Clean up asks for many PRs and issues at once: one aliased query per batch.
+const STATES_BATCH_SIZE = 50;
+
+const STATE_FIELDS = `
+  __typename
+  ... on PullRequest { state }
+  ... on Issue { state stateReason }
+`;
+
 // ---- Toolbar / shortcut -------------------------------------------------
 
 async function sendToGmail(tab, type) {
@@ -55,6 +64,7 @@ async function sendToGmail(tab, type) {
 const COMMAND_MESSAGES = {
   "find-pr-emails": "FIND_PR_EMAILS",
   "delete-pr-emails": "DELETE_PR_EMAILS",
+  "clean-up-closed": "CLEAN_UP_CLOSED",
 };
 
 chrome.action.onClicked.addListener((tab) => sendToGmail(tab, "FIND_PR_EMAILS"));
@@ -178,6 +188,97 @@ async function getStatus(kind, repo, number, { fresh = false } = {}) {
   return result;
 }
 
+// ---- Many states at once (Trash closed GitHub threads) -------------------
+
+// Same key as threadKey in content.js: keep the two in sync.
+const threadKey = ({ kind, repo, number }) => `${kind}:${repo}#${number}`;
+
+// Same state names as fetchStatus: MERGED | CLOSED | OPEN for PRs (drafts are
+// OPEN here), COMPLETED | NOT_PLANNED | DUPLICATE | CLOSED | OPEN for issues.
+// null when the number turns out to be the other kind than the subject says.
+function stateOf(node, kind) {
+  if (!node) return null;
+  if (kind === "PR" && node.__typename === "PullRequest") return node.state;
+  if (kind === "Issue" && node.__typename === "Issue") {
+    return node.state === "CLOSED" ? node.stateReason ?? "CLOSED" : "OPEN";
+  }
+  return null;
+}
+
+function isTerminal(state) {
+  return Boolean(state) && state !== "OPEN";
+}
+
+/**
+ * Fetches one batch with a single GraphQL request. Repositories or numbers
+ * the token can't read come back as null and are left out of the result.
+ * @returns {Promise<{ok: true, states: Object<string, string>} | {ok: false, error: string}>}
+ */
+async function fetchStatesBatch(token, items) {
+  const repos = [...new Set(items.map((item) => item.repo))];
+  const variables = {};
+  const params = [];
+  const fields = repos.map((repo, r) => {
+    const [owner, name] = repo.split("/");
+    variables[`o${r}`] = owner;
+    variables[`n${r}`] = name;
+    params.push(`$o${r}: String!`, `$n${r}: String!`);
+    const numbers = [...new Set(items.filter((item) => item.repo === repo).map((item) => Number(item.number)))];
+    const nodes = numbers.map((number) => `i${number}: issueOrPullRequest(number: ${number}) { ${STATE_FIELDS} }`);
+    return `r${r}: repository(owner: $o${r}, name: $n${r}) { ${nodes.join(" ")} }`;
+  });
+  const query = `query (${params.join(", ")}) { ${fields.join(" ")} }`;
+
+  let response;
+  try {
+    response = await fetch(GITHUB_GRAPHQL, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ query, variables }),
+    });
+  } catch {
+    return { ok: false, error: "NETWORK" };
+  }
+  if (response.status === 401) return { ok: false, error: "BAD_TOKEN" };
+  if (!response.ok) return { ok: false, error: "UNKNOWN" };
+
+  // Partial errors (no access, SSO, not found) are expected: those items are
+  // simply missing from the result, so they are never trashed.
+  const json = await response.json();
+  if (!json.data) return { ok: false, error: "UNKNOWN" };
+
+  const states = {};
+  for (const item of items) {
+    const r = repos.indexOf(item.repo);
+    const node = json.data[`r${r}`]?.[`i${Number(item.number)}`];
+    const state = stateOf(node, item.kind);
+    if (state) states[threadKey(item)] = state;
+  }
+  return { ok: true, states };
+}
+
+/**
+ * @param {{kind: string, repo: string, number: string}[]} items
+ * @returns {Promise<{ok: true, states: Object<string, {state: string, terminal: boolean}>} | {ok: false, error: string}>}
+ */
+async function getStates(items) {
+  const token = await getToken();
+  if (!token) return { ok: false, error: "NO_TOKEN" };
+
+  const states = {};
+  for (let i = 0; i < items.length; i += STATES_BATCH_SIZE) {
+    const result = await fetchStatesBatch(token, items.slice(i, i + STATES_BATCH_SIZE));
+    if (!result.ok) return result;
+    for (const [key, state] of Object.entries(result.states)) {
+      states[key] = { state, terminal: isTerminal(state) };
+    }
+  }
+  return { ok: true, states };
+}
+
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && "githubToken" in changes) cache.clear();
 });
@@ -190,6 +291,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       .then(sendResponse)
       .catch(() => sendResponse({ ok: false, error: "UNKNOWN" }));
     return true; // keep the channel open for the async response
+  }
+  if (message?.type === "GET_STATES") {
+    getStates(message.items ?? [])
+      .then(sendResponse)
+      .catch(() => sendResponse({ ok: false, error: "UNKNOWN" }));
+    return true;
   }
   if (message?.type === "OPEN_OPTIONS") {
     chrome.runtime.openOptionsPage();
