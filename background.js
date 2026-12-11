@@ -190,6 +190,7 @@ async function getStatus(kind, repo, number, { fresh = false } = {}) {
 
 // ---- Many states at once (Trash closed GitHub threads) -------------------
 
+// Same key as threadKey in content.js: keep the two in sync.
 const threadKey = ({ kind, repo, number }) => `${kind}:${repo}#${number}`;
 
 // Same state names as fetchStatus: MERGED | CLOSED | OPEN for PRs (drafts are

@@ -101,7 +101,7 @@ The content script reads the subject of the open GitHub notification to get the 
 Host permission `https://api.github.com/*`
 
 ```text
-Fetches the pull request's or issue's state (for Trash closed GitHub threads, of every PR and issue on the current list page in one request), review decision and CI status from the GitHub GraphQL API using the user's own token, and checks that a newly saved token is valid.
+Fetches the pull request's or issue's state (for Trash closed GitHub threads, of every PR and issue on the current list page, one request per 50 of them), review decision and CI status from the GitHub GraphQL API using the user's own token, and checks that a newly saved token is valid.
 ```
 
 **Remote code**

@@ -384,6 +384,7 @@
     UNKNOWN: "Could not check the status on GitHub. Try again.",
   };
 
+  // Same key as threadKey in background.js: keep the two in sync.
   const threadKey = ({ kind, repo, number }) => `${kind}:${repo}#${number}`;
   const countThreads = (count) => (count === 1 ? "1 PR or issue" : `${count} PRs and issues`);
 
@@ -460,7 +461,8 @@
         return;
       }
 
-      const selected = github.filter(({ thread }) => isClosed(thread)).map(({ row }) => row);
+      const selectedEntries = github.filter(({ thread }) => isClosed(thread));
+      const selected = selectedEntries.map(({ row }) => row);
       const others = rows.filter((row) => !selected.includes(row));
 
       const paragraphs = [
@@ -480,7 +482,13 @@
       if (!confirmed) return;
 
       // Gmail may have refreshed or changed the list while we waited.
-      if (window.location.hash !== view || !selected.every((row) => row.isConnected && isVisible(row))) {
+      // A row node still on screen must also still show the same thread, in
+      // case Gmail reused it for another conversation.
+      const unchanged = selectedEntries.every(({ row, thread }) => {
+        const current = row.isConnected && isVisible(row) ? parseRow(row) : null;
+        return current !== null && threadKey(current) === threadKey(thread);
+      });
+      if (window.location.hash !== view || !unchanged) {
         showToast("The list changed in the meantime. Run Trash closed GitHub threads again.");
         return;
       }

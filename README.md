@@ -29,8 +29,8 @@ Chrome extension (Manifest V3) for GitHub pull request notifications in Gmail.
   affected; run it again if there are more.
 - **Trash closed GitHub threads**: a button at the end of the toolbar above
   any mail list (Inbox, a label, a search). It reads the GitHub notifications on the
-  current page, asks GitHub for the state of all their PRs and issues in one
-  request, and moves to Trash the ones that are merged or closed (issues
+  current page, asks GitHub for the state of their PRs and issues (one
+  request per 50 of them), and moves to Trash the ones that are merged or closed (issues
   closed for any reason count), after you confirm. Open PRs and issues,
   anything your token can't read and every other email stay. Only the current
   page is affected; to go through a label faster, search for
